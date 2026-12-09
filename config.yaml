@@ -1,0 +1,104 @@
+# Paths are relative to this repository's root.
+paths:
+  raw_xlsx: ../../ADNI_data/mydata_ADNI.xlsx
+  data_dir: ../data
+  outputs_dir: ../outputs        # one subfolder per module (m01_normative_gate, ...)
+  atlas_nii: ../atlas/aal/aal2.nii.gz
+  atlas_labels: ../atlas/aal/aal2.nii.txt
+
+seed: 42
+
+data:
+  sheets:
+    demographic: Demographic
+    smri: T1_volume
+    fdg: FDG_volume
+  id_cols: [Subject_ID, session_id]
+  include:            # baseline sMRI passing QC and baseline FDG
+    use_MRI_qc: 1
+    use_FDG: 1
+  smri_prefix: MRI_AAL2_GMvolume_     # grey-matter volume, AAL2 (120 ROIs)
+  fdg_prefix: FDG_AAL2_SUVR_          # SUVR, pons reference, no PVC
+  n_rois: 120
+  roi_name_fixes:            # truncated names in the workbook -> AAL2 names
+    FCmed_L: OFCmed_L
+    CFCpost_R: OFCpost_R
+  noncerebral_patterns: [Cerebelum, Vermis]   # excluded in the 94-ROI sensitivity analysis
+
+  label_col: MCIprogression_36_fu
+  label_map:
+    CN: CN
+    sMCI: sMCI
+    pMCI: pMCI
+    sMCI_lt36: MCI_lt36
+    AD: ADD
+
+  covariates:          # source column -> name in the analysis file
+    PTID: ptid
+    diagnosis: diagnosis
+    original_study: study
+    site: site
+    T1w_mri_field: field_strength
+    age: age
+    sex: sex
+    education_level: education
+    mmse_bl: mmse
+    cdr_sb: cdr_sb
+    Amyloid_Status: amyloid_status
+    MRI_sc_EstimatedTotalIntraCranialVol: etiv
+
+  etiv_max_robust_sd: 4      # exclusion of segmentation failures
+  min_site_n: 10             # FDG ComBat batch: smaller sites pooled
+
+cv:
+  n_outer: 5          # outer folds
+  n_repeats: 10       # repeated partitions for E3; repeat 0 is used by E1, E2 and E4
+  n_inner: 5          # inner folds (ridge penalty, classifier selection, cross-fitting)
+  stratify: group
+
+combat:
+  smri_batch: field_strength
+  fdg_batch: fdg_batch
+  covariates: [age, sex, etiv]     # protected; diagnosis is not protected
+
+normative:
+  smri_covariates: [age, sex, etiv]
+  fdg_covariates: [age, sex]
+
+ridge:
+  alphas: [0.01, 0.1, 1, 10, 100, 1000, 10000]
+
+e1:
+  n_shuffles: 10
+  r2_threshold: 0.10
+  min_roi_fraction: 0.5           # gate: cohort whole-brain R2 >= threshold in more than half of the ROIs
+  thresholds: [0.05, 0.10, 0.15]  # robustness of the gate count over all outer partitions
+  n_perm: 5000                    # permutation tests (amyloid within CN)
+
+e4:
+  n_boot: 1000                  # bootstrap resamples of participants for coefficient and contribution stability
+  bsr: 3.29                     # stable if |estimate / bootstrap SE| >= 3.29 (two-sided p < 0.001)
+  n_perm: 5000                  # permutation tests (ROI-wise stage differences, ordered trend)
+  fdr_q: 0.05                   # Benjamini-Hochberg level for ROI-wise tests
+  n_top: 15                     # strongest stable remote contributions reported
+
+meta_roi: [Angular_L, Angular_R, Cingulate_Post_L, Cingulate_Post_R,
+           Temporal_Mid_L, Temporal_Mid_R, Temporal_Inf_L, Temporal_Inf_R]
+
+outputs:
+  dataset: xmodal_dataset.csv
+  roi_table: roi_table.csv
+  group_summary: m00_group_summary.csv
+  log: m00_build_dataset.log
+  m01_dir: m01_normative_gate      # under outputs_dir
+  folds: folds.csv                 # written by m01, read by all later modules
+  m01_participants: participant_outputs.csv
+  m02_dir: m02_heldout_robustness   # under outputs_dir
+  m03_dir: m03_baselines_ablations  # under outputs_dir
+  m04_dir: m04_sensitivity          # under outputs_dir
+  m05_dir: m05_interpretation       # under outputs_dir
+
+expected:                    # cohort lock; m00 stops if these change
+  n_included: 1532
+  n_final: 1530
+  groups: {CN: 399, sMCI: 401, pMCI: 202, MCI_lt36: 234, ADD: 294}
