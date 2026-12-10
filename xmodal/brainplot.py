@@ -1,7 +1,7 @@
 # Developed by: Shahzad Ali
 # Last modified: 2026-12-09
 
-"""Cortical surface rendering of ROI values (AAL2 on fsaverage5) for the figure scripts."""
+"""Cortical surface rendering of ROI values (volumetric atlas projected to fsaverage5) for the figure scripts."""
 from __future__ import annotations
 
 import numpy as np
@@ -52,21 +52,3 @@ def surface_row(fig, rect, values, roi, atlas_nii, cmap, vmin, vmax, cbar_label,
     cb.ax.tick_params(labelsize=6)
     cb.outline.set_visible(False)
     return cb
-
-
-def surface_view(fig, rect, values, roi, atlas_nii, cmap, vmin, vmax, hemi="left", view="lateral"):
-    """One surface view of ROI values in rect = [x0, y0, w, h] (no colour bar); returns the axes."""
-    v = np.asarray(values, float).copy()
-    v[~cortical_mask(roi["roi"].tolist())] = np.nan
-    v = np.clip(v, vmin, vmax)
-    shift = vmin - 1.0
-    img = roi_image(np.where(np.isnan(v), 0, v - shift), roi["atlas_value"].to_numpy(), atlas_nii, dilate=3)
-    fs = datasets.fetch_surf_fsaverage("fsaverage5")
-    ax = fig.add_axes(rect, projection="3d")
-    tex = surface.vol_to_surf(img, fs[f"pial_{hemi}"], interpolation="nearest_most_frequent")
-    tex = np.where(tex > 0, tex + shift, np.nan)
-    plotting.plot_surf_stat_map(fs[f"infl_{hemi}"], tex, hemi=hemi, view=view, bg_map=fs[f"sulc_{hemi}"],
-                                cmap=cmap, vmin=vmin, vmax=vmax, symmetric_cbar=False, colorbar=False,
-                                axes=ax, figure=fig, darkness=0.5)
-    ax.set_box_aspect(None, zoom=1.42)
-    return ax

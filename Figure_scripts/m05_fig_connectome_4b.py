@@ -23,7 +23,7 @@ from m05_fig_connectome_4a import N_EDGES, RING, circle_panel, half_width, layou
 from m05_fig_interpretation import top_contributions
 from xmodal.atlas import lobe_of
 from xmodal.plotting import FULL_WIDTH, INK, LOBE_COLORS, QUIET, panel_label, save
-from xmodal.utils import cli_config, load_roi_table, module_dir
+from xmodal.utils import cli_config, load_roi_table, figures_dir, module_dir
 
 
 def main() -> None:
@@ -75,7 +75,7 @@ def main() -> None:
                                          transform=fig.transFigure))
     fig.text(0.003, 0.5, ".", color="none")
     fig.text(0.997, 0.5, ".", color="none")
-    save(fig, res / "figures" / "m05_fig_connectome_4b")
+    save(fig, figures_dir(cfg) / "m05_fig_connectome_4b")
 
 
 if __name__ == "__main__":

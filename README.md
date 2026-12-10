@@ -9,11 +9,13 @@ A label-free ridge model predicts each person's regional FDG hypometabolism from
 - Python 3.10+
 - `pip install -r requirements.txt`
 - ADNI data (`mydata_ADNI.xlsx`), not included; path set in `config.yaml`
-- AAL2 atlas in `../atlas/aal/` (for brain maps)
+- AAL2 atlas image in `../atlas/aal/` (for brain-surface figures)
 
 ## Usage
 
-Run the modules in order from the repository root; results go to `../outputs/<module>/`.
+Run the modules in order from the repository root. The parcellation is set by `--atlas` (`aal2`, the default, or `dk`
+for FreeSurfer Desikan-Killiany cortex plus aseg subcortex); data go to `../data/<atlas>/`, results to
+`../outputs/<atlas>/<module>/` and figures to `../outputs/<atlas>/figures/`.
 
 ```bash
 python m00_build_dataset.py        # cohort and analysis dataset
@@ -24,11 +26,14 @@ python m04_sensitivity.py          # sensitivity analyses (atlas, field strength
 python m05_interpretation.py       # spatial interpretation: local/remote contributions, decoupling, CDR-SB
 ```
 
+For the DK analysis, add `--atlas dk` to every command (e.g. `python m01_normative_gate.py --atlas dk`).
+
 Figures are produced by the scripts in `Figure_scripts/` (one script per figure), or all at once with the runner:
 
 ```bash
 python Figure_scripts/run_figures.py                                   # all figures, PNG, 600 dpi
 python Figure_scripts/run_figures.py --figures fig2 fig4a --formats pdf tiff --dpi 300
+python Figure_scripts/run_figures.py --atlas dk                        # DK figures (brain-surface figures skipped)
 python Figure_scripts/run_figures.py --list                            # available figures
 ```
 

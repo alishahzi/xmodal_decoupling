@@ -1,12 +1,15 @@
 # Developed by: Shahzad Ali
-# Last modified: 2026-12-06
+# Last modified: 2026-12-09
 
-"""m00: build the analysis dataset (data/xmodal_dataset.csv) from mydata_ADNI.xlsx."""
+"""m00: build the analysis dataset (data/<atlas>/xmodal_dataset.csv) from mydata_ADNI.xlsx for the chosen atlas
+(--atlas aal2 | dk): regional sMRI and FDG values from that atlas's sheets, same cohort and covariates."""
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
-from xmodal.utils import cli_config, ensure_dir, get_logger, robust_z, roi_name, set_seed
+from xmodal.atlas import canonical_roi, hemisphere_of, lobe_of
+from xmodal.utils import cli_config, ensure_dir, get_logger, robust_z, set_seed
 
 
 def read_sheet(path, sheet, keep):
@@ -15,19 +18,19 @@ def read_sheet(path, sheet, keep):
 
 def main() -> None:
     cfg = cli_config("m00: build the analysis dataset from mydata_ADNI.xlsx.")
-    dc, paths, out = cfg["data"], cfg["paths"], cfg["outputs"]
+    dc, src, paths, out = cfg["data"], cfg["roi_source"], cfg["paths"], cfg["outputs"]
     set_seed(cfg["seed"])
     data_dir = ensure_dir(paths["data_dir"])
     log = get_logger("m00", data_dir / out["log"])
-    log.info("Source: %s", paths["raw_xlsx"])
+    log.info("Source: %s; atlas: %s (sMRI sheet %s, FDG sheet %s)", paths["raw_xlsx"], cfg["atlas"],
+             src["smri_sheet"], src["fdg_sheet"])
 
     ids = dc["id_cols"]
     demo_cols = set(ids) | set(dc["include"]) | {dc["label_col"]} | set(dc["covariates"])
     demo = read_sheet(paths["raw_xlsx"], dc["sheets"]["demographic"], lambda c: c in demo_cols)
-    smri = read_sheet(paths["raw_xlsx"], dc["sheets"]["smri"],
-                      lambda c: c in ids or c.startswith(dc["smri_prefix"]))
-    fdg = read_sheet(paths["raw_xlsx"], dc["sheets"]["fdg"],
-                     lambda c: c in ids or c.startswith(dc["fdg_prefix"]))
+    s_pre, f_pre = tuple(src["smri_prefixes"]), tuple(src["fdg_prefixes"])
+    smri = read_sheet(paths["raw_xlsx"], src["smri_sheet"], lambda c: c in ids or c.startswith(s_pre))
+    fdg = read_sheet(paths["raw_xlsx"], src["fdg_sheet"], lambda c: c in ids or c.startswith(f_pre))
     log.info("Demographic rows: %d", len(demo))
 
     # Inclusion: baseline sMRI passing QC and baseline FDG
@@ -40,17 +43,25 @@ def main() -> None:
         raise ValueError("Duplicate participant-session rows after inclusion.")
 
     # ROI columns, renamed to sMRI_<ROI> and FDG_<ROI>
-    s_cols = [c for c in smri.columns if c.startswith(dc["smri_prefix"])]
-    f_cols = [c for c in fdg.columns if c.startswith(dc["fdg_prefix"])]
-    rois = [roi_name(c, dc["smri_prefix"]) for c in s_cols]
-    if len(rois) != dc["n_rois"] or rois != [roi_name(c, dc["fdg_prefix"]) for c in f_cols]:
-        raise ValueError("sMRI and FDG ROI lists differ or have the wrong length.")
-    rois = [dc["roi_name_fixes"].get(r, r) for r in rois]
-    atlas = pd.read_csv(paths["atlas_labels"], sep=r"\s+", header=None, usecols=[0, 1], names=["value", "roi"])
-    if atlas["roi"].tolist() != rois:
-        raise ValueError("ROI names or order differ from the AAL2 atlas labels.")
+    def roi_of(col, prefixes):
+        name = col[len(next(p for p in prefixes if col.startswith(p))):]
+        return src["roi_name_fixes"].get(canonical_roi(name), canonical_roi(name))
+
+    s_cols = [c for c in smri.columns if c.startswith(s_pre)]
+    f_cols = [c for c in fdg.columns if c.startswith(f_pre)]
+    rois = [roi_of(c, s_pre) for c in s_cols]
+    f_rois = [roi_of(c, f_pre) for c in f_cols]
+    if len(rois) != src["n_rois"] or len(set(rois)) != len(rois) or sorted(rois) != sorted(f_rois):
+        raise ValueError("sMRI and FDG ROI lists differ, repeat names or have the wrong length.")
+    if paths["atlas_labels"] is not None:
+        atlas = pd.read_csv(paths["atlas_labels"], sep=r"\s+", header=None, usecols=[0, 1], names=["value", "roi"])
+        if atlas["roi"].tolist() != rois:
+            raise ValueError("ROI names or order differ from the atlas labels.")
+        atlas_value = atlas["value"].to_numpy()
+    else:
+        atlas_value = np.full(len(rois), np.nan)
     smri = smri.rename(columns={c: "sMRI_" + r for c, r in zip(s_cols, rois)})
-    fdg = fdg.rename(columns={c: "FDG_" + r for c, r in zip(f_cols, rois)})
+    fdg = fdg.rename(columns={c: "FDG_" + r for c, r in zip(f_cols, f_rois)})
 
     df = (demo.merge(smri.drop_duplicates(ids), on=ids, how="left", validate="one_to_one")
               .merge(fdg.drop_duplicates(ids), on=ids, how="left", validate="one_to_one"))
@@ -94,11 +105,12 @@ def main() -> None:
     roi_table = pd.DataFrame({
         "roi_index": range(1, len(rois) + 1),
         "roi": rois,
-        "atlas_value": atlas["value"].to_numpy(),
+        "atlas_value": atlas_value,
         "smri_col": ["sMRI_" + r for r in rois],
         "fdg_col": ["FDG_" + r for r in rois],
-        "hemisphere": ["L" if r.endswith("_L") else "R" if r.endswith("_R") else "midline" for r in rois],
-        "cerebral": [not any(p in r for p in dc["noncerebral_patterns"]) for r in rois],
+        "hemisphere": [{"M": "midline"}.get(hemisphere_of(r), hemisphere_of(r)) for r in rois],
+        "lobe": [lobe_of(r) for r in rois],
+        "cerebral": [lobe_of(r) != "Cerebellum" for r in rois],
     })
     log.info("ROIs: %d (%d cerebral)", len(roi_table), roi_table["cerebral"].sum())
 

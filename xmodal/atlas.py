@@ -1,8 +1,11 @@
 # Developed by: Shahzad Ali
-# Last modified: 2026-12-06
+# Last modified: 2026-12-09
 
-"""AAL2 atlas helpers: lobe assignment and ROI-value images for brain maps."""
+"""Atlas helpers for AAL2 and Desikan-Killiany (DK, with aseg subcortex): canonical ROI names, lobe assignment,
+anatomical names and ROI-value images for brain maps. ROI names end in _L / _R (AAL2 vermis: no suffix)."""
 from __future__ import annotations
+
+import re
 
 import nibabel as nib
 import numpy as np
@@ -22,7 +25,41 @@ _PREFIXES = {
 }
 
 
+# DK cortical regions (FreeSurfer names) and aseg subcortical structures
+_DK_LOBES = {
+    "Frontal": ("superiorfrontal", "rostralmiddlefrontal", "caudalmiddlefrontal", "parsopercularis",
+                "parstriangularis", "parsorbitalis", "lateralorbitofrontal", "medialorbitofrontal", "precentral",
+                "paracentral", "frontalpole"),
+    "Insula-cingulate": ("insula", "rostralanteriorcingulate", "caudalanteriorcingulate", "posteriorcingulate",
+                         "isthmuscingulate"),
+    "Medial temporal": ("entorhinal", "parahippocampal", "Hippocampus", "Amygdala"),
+    "Temporal": ("superiortemporal", "middletemporal", "inferiortemporal", "bankssts", "fusiform",
+                 "transversetemporal", "temporalpole"),
+    "Parietal": ("superiorparietal", "inferiorparietal", "supramarginal", "postcentral", "precuneus"),
+    "Occipital": ("lateraloccipital", "lingual", "cuneus", "pericalcarine"),
+    "Subcortical": ("Thalamus", "Caudate", "Putamen", "Pallidum", "Accumbens_area"),
+    "Cerebellum": ("Cerebellum_Cortex",),
+}
+_DK_LOBE_OF = {base: lobe for lobe, bases in _DK_LOBES.items() for base in bases}
+
+
+def canonical_roi(name: str) -> str:
+    """Workbook ROI name -> canonical name with hemisphere suffix: DK lh_cuneus -> cuneus_L, aseg Left_Hippocampus ->
+    Hippocampus_L; AAL2 names are already canonical."""
+    m = re.match(r"^(lh|rh)_(.+)$", name) or re.match(r"^(Left|Right)_(.+)$", name)
+    if m:
+        return f"{m.group(2)}_{'L' if m.group(1) in ('lh', 'Left') else 'R'}"
+    return name
+
+
+def _base(roi: str) -> str:
+    return roi[:-2] if roi.endswith(("_L", "_R")) else roi
+
+
 def lobe_of(roi: str) -> str:
+    lobe = _DK_LOBE_OF.get(_base(roi))
+    if lobe:
+        return lobe
     for lobe, prefixes in _PREFIXES.items():
         if roi.startswith(prefixes):
             return lobe
@@ -74,6 +111,20 @@ ABBREVIATIONS = {
 }
 
 
+ABBREVIATIONS.update({   # DK and aseg
+    "superiorfrontal": "SFG", "rostralmiddlefrontal": "rMFG", "caudalmiddlefrontal": "cMFG",
+    "parsopercularis": "IFGoperc", "parstriangularis": "IFGtriang", "parsorbitalis": "IFGorb",
+    "lateralorbitofrontal": "lOFC", "medialorbitofrontal": "mOFC", "precentral": "PreCG", "paracentral": "PCL",
+    "frontalpole": "FP", "insula": "INS", "rostralanteriorcingulate": "rACC", "caudalanteriorcingulate": "cACC",
+    "posteriorcingulate": "PCC", "isthmuscingulate": "ICC", "entorhinal": "ENT", "parahippocampal": "PHG",
+    "superiortemporal": "STG", "middletemporal": "MTG", "inferiortemporal": "ITG", "bankssts": "BSTS",
+    "fusiform": "FFG", "transversetemporal": "TTG", "temporalpole": "TP", "superiorparietal": "SPG",
+    "inferiorparietal": "IPG", "supramarginal": "SMG", "postcentral": "PoCG", "precuneus": "PCUN",
+    "lateraloccipital": "LOG", "lingual": "LING", "cuneus": "CUN", "pericalcarine": "PCAL",
+    "Accumbens_area": "ACC.nuc", "Cerebellum_Cortex": "CER",
+})
+
+
 def short_name(roi: str) -> str:
     """Standard abbreviation with hemisphere, e.g. Cingulate_Post_L -> PCC.L; cerebellar names are kept."""
     if hemisphere_of(roi) == "M":
@@ -101,6 +152,24 @@ FULL_NAMES = {
     "Temporal_Pole_Sup": "Temporal pole, superior", "Temporal_Mid": "Middle temporal gyrus",
     "Temporal_Pole_Mid": "Temporal pole, middle", "Temporal_Inf": "Inferior temporal gyrus",
 }
+
+
+FULL_NAMES.update({   # DK and aseg
+    "superiorfrontal": "Superior frontal gyrus", "rostralmiddlefrontal": "Rostral middle frontal",
+    "caudalmiddlefrontal": "Caudal middle frontal", "parsopercularis": "IFG, opercular",
+    "parstriangularis": "IFG, triangular", "parsorbitalis": "IFG, orbital", "lateralorbitofrontal": "Lateral orbitofrontal",
+    "medialorbitofrontal": "Medial orbitofrontal", "precentral": "Precentral gyrus", "paracentral": "Paracentral lobule",
+    "frontalpole": "Frontal pole", "insula": "Insula", "rostralanteriorcingulate": "Rostral anterior cingulate",
+    "caudalanteriorcingulate": "Caudal anterior cingulate", "posteriorcingulate": "Posterior cingulate",
+    "isthmuscingulate": "Isthmus cingulate", "entorhinal": "Entorhinal cortex", "parahippocampal": "Parahippocampal gyrus",
+    "superiortemporal": "Superior temporal gyrus", "middletemporal": "Middle temporal gyrus",
+    "inferiortemporal": "Inferior temporal gyrus", "bankssts": "Banks of the STS", "fusiform": "Fusiform gyrus",
+    "transversetemporal": "Transverse temporal gyrus", "temporalpole": "Temporal pole",
+    "superiorparietal": "Superior parietal lobule", "inferiorparietal": "Inferior parietal lobule",
+    "supramarginal": "Supramarginal gyrus", "postcentral": "Postcentral gyrus", "precuneus": "Precuneus",
+    "lateraloccipital": "Lateral occipital cortex", "lingual": "Lingual gyrus", "cuneus": "Cuneus",
+    "pericalcarine": "Pericalcarine cortex", "Accumbens_area": "Nucleus accumbens", "Cerebellum_Cortex": "Cerebellar cortex",
+})
 
 
 def full_name(roi: str) -> str:

@@ -218,6 +218,8 @@ def main() -> None:
 
     # Fold-safe participant outputs (cohort reference) for later modules
     meta = roi.index[roi["roi"].isin(cfg["meta_roi"])].to_numpy()
+    if len(meta) != len(cfg["meta_roi"]):
+        raise ValueError(f"Meta-ROI regions missing from the {cfg['atlas']} ROI table.")
     zf_hat = pred[("cohort", "whole")]
     part = pd.DataFrame({"Subject_ID": df["Subject_ID"], "group": group, "fold": fold,
                          "A": negative_mean(ZM), "H": negative_mean(ZF),

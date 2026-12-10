@@ -22,7 +22,7 @@ from xmodal.atlas import LOBES, hemisphere_of, lobe_of
 from xmodal.plotting import (FULL_WIDTH, INK, LIGHT, LOBE_COLORS, MODEL_COLORS, QUIET, STAGE_COLORS,
                              STAGES, p_text,
                              panel_label, save)
-from xmodal.utils import cli_config, module_dir
+from xmodal.utils import cli_config, figures_dir, module_dir
 
 MODELS = [("local", "Local", MODEL_COLORS["local"]), ("shuffled", "Unrestricted shuffle", MODEL_COLORS["shuffled"]),
           ("whole", "Whole-brain", MODEL_COLORS["whole"])]
@@ -149,7 +149,7 @@ def main() -> None:
         bracket(ax, x0 + 1, x0 + 2, top + 0.035, p_text(t[f"{ref}: whole_vs_shuffled"]["p"]))
         bracket(ax, x0, x0 + 2, top + 0.085, p_text(t[f"{ref}: whole_vs_local"]["p"]))
         k = int((tab[f"r2_{ref}_whole"] >= thr).sum())
-        ax.text(x0 + 1, -0.098, f"{k}/120 ROIs ≥ {thr:.2f}", ha="center", va="bottom", fontsize=6, color=QUIET)
+        ax.text(x0 + 1, -0.098, f"{k}/{len(tab)} ROIs ≥ {thr:.2f}", ha="center", va="bottom", fontsize=6, color=QUIET)
     heads = {"cn": ("CN reference", "CN only (n = 399)"),
              "cohort": ("Cohort reference", "all participants (n = 1,530)")}
     for r, ref in enumerate(("cn", "cohort")):
@@ -188,7 +188,7 @@ def main() -> None:
     ax = fig.add_axes([0.06, 0.07, 0.935, 0.385])
     lobe_panel(ax, tab, thr)
     panel_label(fig, 0.005, 0.492, "D", "Local versus whole-brain prediction for every ROI")
-    save(fig, res_dir / "figures" / "m01_fig_heldout_prediction")
+    save(fig, figures_dir(cfg) / "m01_fig_heldout_prediction")
 
 
 if __name__ == "__main__":

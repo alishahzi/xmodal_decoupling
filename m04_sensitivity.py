@@ -2,7 +2,7 @@
 # Last modified: 2026-12-09
 
 """m04: sensitivity analyses of the held-out prediction. The pipeline is rerun on the first outer partition with
-94 cerebral ROIs, with 3T scans only, without ComBat, and with an amyloid-negative CN normative reference; for each
+cerebral ROIs only (cerebellum excluded), with 3T scans only, without ComBat, and with an amyloid-negative CN normative reference; for each
 variant the median held-out R2 of the whole-brain and local models, the number of ROIs reaching the threshold and the
 number of ROIs in which the whole-brain model is better."""
 from __future__ import annotations
@@ -19,8 +19,8 @@ from xmodal.pipeline import fold_zscores
 from xmodal.utils import cli_config, ensure_dir, get_logger, load_dataset, load_roi_table, module_dir, set_seed
 
 VARIANTS = {
-    "main": "Main analysis (120 ROIs, ComBat, all CN as reference)",
-    "cerebral_94": "94 cerebral ROIs (cerebellum excluded)",
+    "main": "Main analysis (all ROIs, ComBat, all CN as reference)",
+    "cerebral": "Cerebral ROIs only (cerebellum excluded)",
     "t3_only": "3T scans only",
     "no_combat": "Without ComBat",
     "cn_aneg_reference": "Amyloid-negative CN as normative reference",
@@ -60,7 +60,7 @@ def main() -> None:
     for v, desc in VARIANTS.items():
         keep = (df_all["field_strength"] == 3).to_numpy() if v == "t3_only" else np.ones(len(df_all), bool)
         df = df_all[keep].reset_index(drop=True)
-        roi = roi_all[roi_all["cerebral"]].reset_index(drop=True) if v == "cerebral_94" else roi_all
+        roi = roi_all[roi_all["cerebral"]].reset_index(drop=True) if v == "cerebral" else roi_all
         R = len(roi)
         smri, fdg = df[roi["smri_col"]].to_numpy(float), df[roi["fdg_col"]].to_numpy(float)
         if v == "t3_only":

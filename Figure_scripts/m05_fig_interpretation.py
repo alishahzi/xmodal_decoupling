@@ -22,7 +22,7 @@ from matplotlib.transforms import blended_transform_factory
 from xmodal.atlas import LOBES, short_name
 from xmodal.brainplot import surface_row
 from xmodal.plotting import FULL_WIDTH, INK, LOBE_COLORS, MODEL_COLORS, QUIET, panel_label, save
-from xmodal.utils import cli_config, load_roi_table, module_dir
+from xmodal.utils import cli_config, figures_dir, load_roi_table, module_dir, require_atlas_image
 
 CMAP_REMOTE = LinearSegmentedColormap.from_list("remote", ["#bcd7f6", "#7fb3ee", "#2f7fdc", "#1655a6", "#0b3a75"])
 CMAP_DEC = LinearSegmentedColormap.from_list("dec", ["#fff1e6", "#f9b98c", "#f47230", "#8c3104"])
@@ -84,6 +84,7 @@ def cdr_forest(axes, cdr, n_by_sample):
 
 def main() -> None:
     cfg = cli_config(__doc__)
+    require_atlas_image(cfg)
     res = module_dir(cfg, "m05_dir")
     roi = load_roi_table(cfg)
     atlas = cfg["paths"]["atlas_nii"]
@@ -122,7 +123,7 @@ def main() -> None:
         a.set_xlim(-0.15, lim * 1.05)
     panel_label(fig, 0.005, 0.25, "D", "Association with clinical severity (CDR-SB)")
     fig.text(0.995, 0.5, ".", color="none")                      # right margin kept by the tight bounding box
-    save(fig, res / "figures" / "m05_fig_interpretation")
+    save(fig, figures_dir(cfg) / "m05_fig_interpretation")
 
 
 if __name__ == "__main__":

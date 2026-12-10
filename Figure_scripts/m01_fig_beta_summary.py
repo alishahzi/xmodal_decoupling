@@ -2,7 +2,7 @@
 # Last modified: 2026-12-09
 
 """m01 figure (appendix): coefficients of the cohort whole-brain model (sMRI -> FDG), averaged over the five outer
-folds; the full 120 x 120 matrix ordered by lobe and hemisphere with each source ROI's summed remote |beta|, and
+folds; the full ROI x ROI matrix ordered by lobe and hemisphere with each source ROI's summed remote |beta|, and
 the lobe-to-lobe coupling (sum over source ROIs of a lobe, averaged over the target ROIs of a lobe)."""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from matplotlib.patches import Rectangle
 
 from xmodal.atlas import LOBES, hemisphere_of, lobe_of, lobe_order
 from xmodal.plotting import DIVERGING, FULL_WIDTH, INK, LOBE_COLORS, QUIET, panel_label, save
-from xmodal.utils import cli_config, module_dir
+from xmodal.utils import cli_config, figures_dir, module_dir
 
 CMAP = LinearSegmentedColormap.from_list("beta", DIVERGING)
 VMAX = 0.10
@@ -147,7 +147,7 @@ def main() -> None:
     lobe_panel(fig, [0.715, 0.19, 0.275, 0.56], B, rois)
     panel_label(fig, 0.6, 0.965, "B", "Lobe-to-lobe coupling")
     fig.text(0.997, 0.5, ".", color="none")
-    save(fig, res_dir / "figures" / "m01_fig_beta_summary")
+    save(fig, figures_dir(cfg) / "m01_fig_beta_summary")
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 # Last modified: 2026-12-09
 
 """m05 figure 4a: connectivity circle of the 30 strongest stable remote contributions to the expected FDG deficit in ADD. Ring = the
-94 cerebral ROIs (left hemisphere on the left, right on the right, grouped by lobe); chords = the strongest stable
+cerebral ROIs (left hemisphere on the left, right on the right, grouped by lobe); chords = the strongest stable
 negative remote contributions (sMRI ROI i -> FDG ROI j at the ADD mean), coloured by source lobe, wider and more
 opaque for larger contributions, arrowhead at the target; outer bars = the summed stable remote deficit each ROI
 receives over all stable edges. The side column gives the lobe colours, the keys and the share of the stable remote
@@ -23,7 +23,7 @@ from matplotlib.patches import Polygon, Wedge
 
 from xmodal.atlas import LOBES, full_name, hemisphere_of, lobe_of
 from xmodal.plotting import FULL_WIDTH, INK, LOBE_COLORS, QUIET, save
-from xmodal.utils import cli_config, load_roi_table, module_dir
+from xmodal.utils import cli_config, load_roi_table, figures_dir, module_dir
 
 N_EDGES = 30
 RING = [l for l in LOBES if l != "Cerebellum"]
@@ -170,7 +170,7 @@ def main() -> None:
                                          transform=fig.transFigure))
     fig.text(0.003, 0.5, ".", color="none")                       # equal margins kept by the tight bounding box
     fig.text(0.997, 0.5, ".", color="none")
-    save(fig, res / "figures" / "m05_fig_connectome_4a")
+    save(fig, figures_dir(cfg) / "m05_fig_connectome_4a")
 
 
 if __name__ == "__main__":
