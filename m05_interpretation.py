@@ -102,7 +102,9 @@ def cdr_model(df, terms, label, model):
 
 def adjusted_pmci_smci(cfg: dict, df: pd.DataFrame, rois: list[str], res_dir, log) -> dict:
     """pMCI versus sMCI decoupling per gate-passing ROI by OLS adjusted for age, sex, ADNI phase (field strength if not
-    nested in phase) and site, with small sites pooled or all sites kept; FDR over ROIs."""
+    nested in phase) and site, with small sites pooled or all sites kept; FDR over ROIs. Sensitivity analyses: the same
+    contrast additionally adjusted for baseline CDR-SB, and restricted to amyloid-positive MCI (unadjusted permutation
+    test and site-pooled regression)."""
     group = df["group"].to_numpy()
     out = {}
     part = pd.read_csv(module_dir(cfg, "m01_dir") / cfg["outputs"]["m01_participants"])
@@ -110,7 +112,7 @@ def adjusted_pmci_smci(cfg: dict, df: pd.DataFrame, rois: list[str], res_dir, lo
     gate = json.loads((module_dir(cfg, "m01_dir") / "e1_gate.json").read_text())
     passing = ~np.isin(rois, gate["flagged_rois"])
     sel = np.isin(group, ["sMCI", "pMCI"])
-    d = df.loc[sel, ["age", "sex", "field_strength", "study", "site"]].copy()
+    d = df.loc[sel, ["age", "sex", "field_strength", "study", "site", "cdr_sb", "amyloid_status"]].copy()
     d["pmci"] = (group[sel] == "pMCI").astype(int)
     d["site"] = d["site"].astype(str)
     small = d["site"].map(d["site"].value_counts()) < cfg["data"]["min_site_n"]
@@ -121,11 +123,15 @@ def adjusted_pmci_smci(cfg: dict, df: pd.DataFrame, rois: list[str], res_dir, lo
     unadj = unadj[(unadj["contrast"] == "sMCI_vs_pMCI") & unadj["passes_gate"]].set_index("roi")
     unadj_sig = set(unadj.index[unadj["q_fdr"] < cfg["e4"]["fdr_q"]])
     terms = "age + C(sex) + C(study)" + ("" if nested else " + C(field_strength)")
-    for label, site in (("site_pooled", "site_pooled"), ("site_all", "site")):
+    apos = (d["amyloid_status"] == "A+").to_numpy()
+    variants = (("site_pooled", "site_pooled", "", None), ("site_all", "site", "", None),
+                ("site_pooled_cdrsb", "site_pooled", " + cdr_sb", None), ("apos_site_pooled", "site_pooled", "", apos))
+    for label, site, extra, keep in variants:
         rows = []
+        dd = d if keep is None else d[keep]
         for j in np.flatnonzero(passing):
-            d["y"] = part.loc[sel, f"d_{rois[j]}"].to_numpy()
-            f = smf.ols(f"y ~ pmci + {terms} + C({site})", d).fit()
+            dd = dd.assign(y=part.loc[sel, f"d_{rois[j]}"].to_numpy()[keep if keep is not None else slice(None)])
+            f = smf.ols(f"y ~ pmci + {terms} + C({site}){extra}", dd.dropna(subset=["y"] + (["cdr_sb"] if extra else []))).fit()
             rows.append({"roi": rois[j], "lobe": lobe_of(rois[j]), "difference_adj": f.params["pmci"],
                          "CI_low": f.conf_int().loc["pmci", 0], "CI_high": f.conf_int().loc["pmci", 1],
                          "p": f.pvalues["pmci"]})
@@ -135,13 +141,26 @@ def adjusted_pmci_smci(cfg: dict, df: pd.DataFrame, rois: list[str], res_dir, lo
         adj["sig_unadjusted"] = adj["roi"].isin(unadj_sig)
         adj.to_csv(res_dir / f"m05_pmci_smci_adjusted_{label}.csv", index=False)
         out[f"pmci_smci_adjusted_{label}"] = {
-            "n": int(sel.sum()), "n_site_levels": int(d[site].nunique()), "n_sig": int(sig.sum()),
+            "n": int(len(dd)), "n_pmci": int(dd["pmci"].sum()), "n_site_levels": int(dd[site].nunique()),
+            "n_sig": int(sig.sum()),
             "n_sig_lower": int((sig & (adj["difference_adj"] < 0)).sum()),
             "n_sig_also_unadjusted": int((sig & adj["sig_unadjusted"]).sum()), "n_sig_unadjusted": len(unadj_sig),
             "sig_by_lobe": adj[sig].groupby("lobe").size().to_dict(),
             "sig_rois": adj.loc[sig, "roi"].tolist(),
             "largest": adj[sig].nsmallest(6, "difference_adj")[["roi", "difference_adj", "q_fdr"]].to_dict("records")}
         log.info("pMCI vs sMCI adjusted (%s): %s", label, out[f"pmci_smci_adjusted_{label}"])
+
+    # Amyloid-positive MCI only: unadjusted permutation contrast as in the main analysis
+    D = part.loc[sel, [f"d_{r}" for r in rois]].to_numpy(float)[apos][:, passing]
+    diff, g, p = perm_contrast(D, d["pmci"].to_numpy()[apos], cfg["e4"]["n_perm"], cfg["seed"])
+    q = multipletests(p, method="fdr_bh")[1]
+    sig = (q < cfg["e4"]["fdr_q"]) & (diff < 0)
+    names = np.array(rois)[passing]
+    out["pmci_smci_unadjusted_apos"] = {
+        "n": int(apos.sum()), "n_pmci": int(d["pmci"].to_numpy()[apos].sum()), "n_sig_lower": int(sig.sum()),
+        "n_sig_also_unadjusted": int(np.isin(names[sig], list(unadj_sig)).sum()),
+        "largest": [{"roi": names[k], "hedges_g": float(g[k]), "q_fdr": float(q[k])} for k in np.argsort(g)[:6]]}
+    log.info("pMCI vs sMCI, amyloid-positive MCI, unadjusted: %s", out["pmci_smci_unadjusted_apos"])
     return out
 
 
@@ -256,7 +275,7 @@ def main() -> None:
     # 3. Ordered trend across stages; 4. CDR-SB
     d = df[["Subject_ID", "group", "age", "sex", "education", "cdr_sb", "amyloid_status"]].copy()
     d["female"] = (d["sex"] == "F").astype(int)
-    d = pd.concat([d, part[["A", "H", "H_coupled", "XDI", "XDI_P"]]], axis=1)
+    d = pd.concat([d, part[["A", "H", "H_P", "H_coupled", "XDI", "XDI_P"]]], axis=1)
     cont = d[d["group"].isin(STAGES)]
     trends = {c: trend_test(cont, c, e4["n_perm"], cfg["seed"]) for c in ("A", "H", "H_coupled", "XDI", "XDI_P")}
     for c, t in trends.items():
@@ -267,7 +286,10 @@ def main() -> None:
     samples = {"all": d, "MCI": d[d["group"].isin(["sMCI", "pMCI", "MCI_lt36"])],
                "MCI_Apos": d[d["group"].isin(["sMCI", "pMCI", "MCI_lt36"]) & (d["amyloid_status"] == "A+")]}
     for label, s in samples.items():
+        cdr += cdr_model(s, ["A", "H"], label, "measured FDG")
         cdr += cdr_model(s, ["A", "H", "XDI"], label, "burden-adjusted (pre-specified)")
+        cdr += cdr_model(s, ["A", "H_P"], label, "measured FDG, meta-ROI")
+        cdr += cdr_model(s, ["A", "H_P", "XDI_P"], label, "burden-adjusted, meta-ROI")
         cdr += cdr_model(s, ["A", "H_coupled", "XDI"], label, "decomposition")
         cdr += cdr_model(s, ["A", "H_coupled", "XDI_P"], label, "decomposition, meta-ROI")
     cdr = pd.DataFrame(cdr)

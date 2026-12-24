@@ -2,7 +2,7 @@
 # Last modified: 2026-12-09
 
 """m01: held-out prediction gate (CN and cohort references) with global-severity, reverse-direction, amyloid and
-repeated-partition checks; fold-safe z-scores, decoupling and XDI for all participants."""
+repeated-partition checks; fold-safe z-scores, decoupling and XDI (over the ROIs that pass the gate) for all participants."""
 from __future__ import annotations
 
 import json
@@ -220,11 +220,16 @@ def main() -> None:
     meta = roi.index[roi["roi"].isin(cfg["meta_roi"])].to_numpy()
     if len(meta) != len(cfg["meta_roi"]):
         raise ValueError(f"Meta-ROI regions missing from the {cfg['atlas']} ROI table.")
+    passing = np.flatnonzero(tab["pass_cohort_whole"].to_numpy())   # XDI is averaged over gate-passing ROIs only
+    meta_fail = [rois[i] for i in meta if i not in set(passing)]
+    if meta_fail:
+        log.warning("Meta-ROI regions below the gate (kept in XDI_P): %s", ", ".join(meta_fail))
+    log.info("XDI over the %d ROIs that pass the gate; XDI_P over the %d meta-ROI regions", len(passing), len(meta))
     zf_hat = pred[("cohort", "whole")]
     part = pd.DataFrame({"Subject_ID": df["Subject_ID"], "group": group, "fold": fold,
-                         "A": negative_mean(ZM), "H": negative_mean(ZF),
-                         "H_coupled": negative_mean(zf_hat), "XDI": negative_mean(D["whole"]),
-                         "XDI_P": negative_mean(D["whole"], meta), "XDI_local": negative_mean(D["local"])})
+                         "A": negative_mean(ZM), "H": negative_mean(ZF), "H_P": negative_mean(ZF, meta),
+                         "H_coupled": negative_mean(zf_hat), "XDI": negative_mean(D["whole"], passing),
+                         "XDI_P": negative_mean(D["whole"], meta), "XDI_local": negative_mean(D["local"], passing)})
     blocks = [pd.DataFrame(M, columns=[f"{p}_{r}" for r in rois])
               for p, M in (("zM", ZM), ("zF", ZF), ("zFhat", zf_hat), ("d", D["whole"]), ("dloc", D["local"]))]
     part = pd.concat([part] + blocks, axis=1)

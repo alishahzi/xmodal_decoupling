@@ -1,6 +1,4 @@
-# xmodal_decoupling
-
-Code for *Beyond Local Coupling: Whole-Brain Atrophy Predicts Regional FDG Hypometabolism across the Alzheimer's Disease Continuum* (DATA 2027).
+# Structure–metabolism coupling in Alzheimer's disease: whole-brain atrophy predicts regional FDG-PET hypometabolism beyond local atrophy
 
 A label-free ridge model predicts each person's regional FDG hypometabolism from their whole-brain grey-matter atrophy (ADNI, n = 1,530, AAL2 atlas). It is tested on held-out participants, and the fitted model is then interpreted spatially: local vs remote contributions to the expected FDG deficit, and regions where metabolism falls below that expectation (decoupling).
 

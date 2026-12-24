@@ -1,9 +1,9 @@
 # Developed by: Shahzad Ali
-# Last modified: 2026-12-09
+# Last modified: 2026-12-24
 
 """m05 figure: spatial interpretation; hypometabolism expected in ADD from local and from remote atrophy (surfaces, same
 scale), decoupling lower in pMCI than sMCI (surface), the strongest stable remote contributions, and the association
-of the components with CDR-SB."""
+of measured hypometabolism and its components with CDR-SB in MCI and amyloid-positive MCI."""
 from __future__ import annotations
 
 import sys
@@ -40,7 +40,7 @@ def row_bands(ax, n, x0, x1, color="#efefef"):
 def top_contributions(ax, edges):
     """Strongest stable remote contributions in ADD with bootstrap 95% CI, coloured by the source lobe."""
     top = edges[edges["stage"] == "ADD"].head(N_TOP).reset_index(drop=True)
-    row_bands(ax, len(top), -0.70, 1.0)
+    row_bands(ax, len(top), -0.82, 1.0)
     for k, r in top.iterrows():
         c = LOBE_COLORS[r["source_lobe"]]
         ax.plot([r["CI_low"], r["CI_high"]], [k, k], color=c, lw=1.3, zorder=2)
@@ -60,17 +60,18 @@ def top_contributions(ax, edges):
 
 def cdr_forest(axes, cdr, n_by_sample):
     """CDR-SB points per SD from the decomposition models, per sample."""
-    terms = [("decomposition", "H_coupled", "Coupled hypometabolism"),
+    terms = [("measured FDG, meta-ROI", "H_P", "Measured hypometabolism, meta-ROI"),
+             ("decomposition", "H_coupled", "Coupled hypometabolism"),
              ("decomposition", "XDI", "Decoupling, whole-brain (XDI)"),
              ("decomposition, meta-ROI", "XDI_P", "Decoupling, meta-ROI (XDI$^{\\mathcal{P}}$)"),
              ("decomposition", "A", "Global atrophy")]
-    titles = {"all": "All participants", "MCI": "MCI", "MCI_Apos": "Amyloid-positive MCI"}
+    titles = {"MCI": "MCI", "MCI_Apos": "Amyloid-positive MCI"}
     for a, (sample, title) in zip(axes, titles.items()):
         sub = cdr[cdr["sample"] == sample]
         row_bands(a, len(terms), 0.0, 1.0)
         for k, (model, term, _) in enumerate(terms):
             r = sub[(sub["model"] == model) & (sub["term"] == term)].iloc[0]
-            col = MEAS if term == "A" else TRUE
+            col = MEAS if term in ("A", "H_P") else TRUE
             a.plot([r["CI_low"], r["CI_high"]], [k, k], color=col, lw=1.3, zorder=2)
             a.plot(r["beta"], k, "o", ms=4.4, color=col, mec="white", mew=0.5, zorder=3)
         a.axvline(0, color=QUIET, lw=0.6, ls=(0, (4, 3)))
@@ -79,7 +80,8 @@ def cdr_forest(axes, cdr, n_by_sample):
         a.tick_params(axis="y", length=0)
         a.spines["left"].set_visible(False)
         a.set_title(f"{title} (n = {n_by_sample[sample]:,})", fontsize=6.5, color=INK, pad=3)
-    axes[1].set_xlabel("CDR-SB points per SD (95% CI); one XDI measure per regression")
+    for a in axes:
+        a.set_xlabel("CDR-SB points per SD (95% CI)")
 
 
 def main() -> None:
@@ -115,10 +117,12 @@ def main() -> None:
     panel_label(fig, 0.005, 0.505, "C", "Lower decoupling in pMCI than sMCI (unadjusted, FDR q < 0.05)")
 
 
-    axes = [fig.add_axes([0.25 + 0.255 * k, 0.055, 0.22, 0.145]) for k in range(3)]
+    axes = [fig.add_axes([0.33 + 0.33 * k, 0.055, 0.29, 0.155]) for k in range(2)]
     n_by_sample = cdr.groupby("sample")["n"].first().to_dict()
     cdr_forest(axes, cdr, n_by_sample)
-    lim = max(cdr.loc[cdr["model"].str.startswith("decomposition"), "CI_high"].max(), 0.9)
+    shown = cdr["sample"].isin(["MCI", "MCI_Apos"]) & (cdr["model"].str.startswith("decomposition")
+                                                       | (cdr["model"] == "measured FDG, meta-ROI"))
+    lim = max(cdr.loc[shown, "CI_high"].max(), 0.4)
     for a in axes:
         a.set_xlim(-0.15, lim * 1.05)
     panel_label(fig, 0.005, 0.25, "D", "Association with clinical severity (CDR-SB)")

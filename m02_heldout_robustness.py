@@ -4,7 +4,9 @@
 """m02: robustness of the held-out prediction. (1) Cohort whole-brain model trained on random subsets of the size of the CN training set,
 to separate training-set size from training-set composition; (2) a stage-mean predictor and a comparison of
 whole-brain and local models after removing training-set stage means from both modalities; (3) participant-level
-bootstrap confidence intervals for the coupling measures by stage and the ADD minus CN difference."""
+bootstrap confidence intervals for the coupling measures by stage and the ADD minus CN difference; (4) stage-wise
+prediction error (MAE, RMSE), calibration slope and variance of the FDG deviations, to separate stronger coupling from
+larger outcome variance."""
 from __future__ import annotations
 
 import json
@@ -14,7 +16,7 @@ import pandas as pd
 
 from xmodal.crossmodal import CrossModalRidge
 from xmodal.folds import fold_of
-from xmodal.metrics import r2
+from xmodal.metrics import calibration_slope, r2
 from xmodal.pipeline import fold_zscores
 from xmodal.utils import cli_config, ensure_dir, get_logger, load_dataset, load_roi_table, module_dir, set_seed
 
@@ -126,6 +128,31 @@ def main() -> None:
         est = stage.set_index("stage").loc["ADD", col] - stage.set_index("stage").loc["CN", col]
         out[f"ADD_minus_CN_{m}"] = {"estimate": float(est), "CI": np.percentile(diff, [2.5, 97.5]).tolist()}
     stage.to_csv(res_dir / "e1_stage_bootstrap.csv", index=False)
+
+    # Stage-wise error, calibration and outcome variance (medians over ROIs), with ADD minus CN bootstrap CIs
+    def stage_metrics(i):
+        res = zf[i] - zh[i]
+        return {"var_zF": np.median(zf[i].var(0, ddof=1)), "rmse": np.median(np.sqrt((res ** 2).mean(0))),
+                "mae": np.median(np.abs(res).mean(0)), "slope": np.median(calibration_slope(zf[i], zh[i])),
+                "r2": np.median(r2(zf[i], zh[i]))}
+    err_rows, err_boot = [], {g: [] for g in ("CN", "ADD")}
+    for g in STAGES:
+        idx = np.flatnonzero(grp == g)
+        err_rows.append({"stage": g, "n": len(idx), **stage_metrics(idx)})
+        if g in err_boot:
+            for _ in range(N_BOOT):
+                err_boot[g].append(stage_metrics(rng.choice(idx, len(idx), replace=True)))
+    err = pd.DataFrame(err_rows)
+    err.to_csv(res_dir / "m02_stage_errors.csv", index=False)
+    out["stage_errors"] = err.to_dict("records")
+    for m in ("var_zF", "rmse", "mae", "slope"):
+        diff = np.array([a[m] - b[m] for a, b in zip(err_boot["ADD"], err_boot["CN"])])
+        est = err.set_index("stage").loc["ADD", m] - err.set_index("stage").loc["CN", m]
+        out[f"ADD_minus_CN_{m}"] = {"estimate": float(est), "CI": np.percentile(diff, [2.5, 97.5]).tolist()}
+    log.info("Stage-wise error and outcome variance (medians over ROIs):\n%s", err.round(3).to_string(index=False))
+    log.info("ADD - CN: variance %s, RMSE %s, MAE %s, slope %s",
+             *[f"{out[f'ADD_minus_CN_{m}']['estimate']:.3f} {np.round(out[f'ADD_minus_CN_{m}']['CI'], 3)}"
+               for m in ("var_zF", "rmse", "mae", "slope")])
     log.info("Stage coupling with participant-bootstrap 95%% CIs:\n%s", stage.round(3).to_string(index=False))
     log.info("ADD - CN: median R2 %.3f %s; same-ROI r %.3f %s", out["ADD_minus_CN_r2"]["estimate"],
              np.round(out["ADD_minus_CN_r2"]["CI"], 3), out["ADD_minus_CN_r"]["estimate"],
