@@ -6,7 +6,7 @@ A label-free ridge model predicts each person's regional FDG hypometabolism from
 
 - Python 3.10+
 - `pip install -r requirements.txt`
-- Input data (not included): regional sMRI and FDG-PET measures, for example from ADNI (adni.loni.usc.edu, available on application); set the input path in `config.yaml`
+- Input data: regional sMRI and FDG-PET measures; set the input path in `config.yaml`
 - AAL2 atlas image in `../atlas/aal/` (for brain-surface figures)
 
 ## Usage
