@@ -1,12 +1,12 @@
 # Structure–metabolism coupling in Alzheimer's disease: whole-brain atrophy predicts regional FDG-PET hypometabolism beyond local atrophy
 
-A label-free ridge model predicts each person's regional FDG hypometabolism from their whole-brain grey-matter atrophy (ADNI, n = 1,530, AAL2 atlas). It is tested on held-out participants, and the fitted model is then interpreted spatially: local vs remote contributions to the expected FDG deficit, and regions where metabolism falls below that expectation (decoupling).
+A label-free ridge model predicts each person's regional FDG hypometabolism from their whole-brain grey-matter atrophy, using regional measures in the AAL2 atlas. It is tested on held-out participants, and the fitted model is then interpreted spatially: local vs remote contributions to the expected FDG deficit, and regions where metabolism falls below that expectation (decoupling).
 
 ## Requirements
 
 - Python 3.10+
 - `pip install -r requirements.txt`
-- ADNI data (`mydata_ADNI.xlsx`), not included; path set in `config.yaml`
+- Input data (not included): regional sMRI and FDG-PET measures, for example from ADNI (adni.loni.usc.edu, available on application); set the input path in `config.yaml`
 - AAL2 atlas image in `../atlas/aal/` (for brain-surface figures)
 
 ## Usage
@@ -26,20 +26,3 @@ python m05_interpretation.py       # spatial interpretation: local/remote contri
 
 For the DK analysis, add `--atlas dk` to every command (e.g. `python m01_normative_gate.py --atlas dk`).
 
-Figures are produced by the scripts in `Figure_scripts/` (one script per figure), or all at once with the runner:
-
-```bash
-python Figure_scripts/run_figures.py                                   # all figures, PNG, 600 dpi
-python Figure_scripts/run_figures.py --figures fig2 fig4a --formats pdf tiff --dpi 300
-python Figure_scripts/run_figures.py --atlas dk                        # DK figures (brain-surface figures skipped)
-python Figure_scripts/run_figures.py --list                            # available figures
-```
-
-## Structure
-
-```
-config.yaml        paths and settings
-xmodal/            shared library (harmonisation, normative models, cross-modal model, metrics, plotting)
-m00 … m05          analysis pipeline (prediction and checks first, interpretation last)
-Figure_scripts/    paper figures
-```
